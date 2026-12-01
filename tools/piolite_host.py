@@ -170,6 +170,7 @@ class I2CSlaveModel:
         if scl and self.pscl and self.psda and not sda:          # START
             self.starts += 1
             self.bit, self.sh, self.addressed, self.rd, self.drive = 0, 0, 0, 0, 1
+            self.on_start()
         elif scl and self.pscl and not self.psda and sda:        # STOP
             self.stops += 1
             self.bit, self.drive = -1, 1
@@ -189,12 +190,15 @@ class I2CSlaveModel:
                         self.bit = -1
                 elif not self.rd:
                     self.wrote.append(self.sh)
+                    self.on_write(self.sh)
                     self.drive = 0
             elif self.bit == 9:
                 self.bit, self.sh = 0, 0
-                if self.addressed == 1:
+                if self.rd and self.addressed == 2 and self.master_ack:
+                    self.bit = -1                                # NACK: the master wants no more
+                elif self.addressed == 1:
                     self.addressed = 2
-                if self.rd and self.addressed == 2:
+                if self.rd and self.addressed == 2 and self.bit == 0:
                     self.drive = (self.rdata >> 7) & 1
             elif self.rd and self.addressed == 2 and self.bit < 8:
                 self.drive = (self.rdata >> (7 - self.bit)) & 1
@@ -204,8 +208,115 @@ class I2CSlaveModel:
     def __call__(self, host):                                    # use as a PinHost hook
         host.sl0 = self.step(host.l1, host.l0)
 
+    def on_start(self):                                          # for subclasses
+        pass
 
-# ---- waveform helpers ---------------------------------------------------------------
+    def on_write(self, byte):
+        pass
+
+
+class Ssd1306Model(I2CSlaveModel):
+    """Enough of an SSD1306 OLED controller to check a driver against: it follows the
+    command stream and keeps the display memory (8 pages of `columns` bytes)."""
+
+    PARAMS = {0x81: 1, 0x20: 1, 0x21: 2, 0x22: 2, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1,
+              0xDA: 1, 0xDB: 1, 0x8D: 1, 0x26: 6, 0x27: 6, 0x29: 5, 0x2A: 5, 0xA3: 2}
+    COLUMNS = 128
+
+    def __init__(self, addr=0x3C, status=0x43):
+        super().__init__(addr=addr, rdata=status)
+        self.columns = self.COLUMNS
+        self.ram = bytearray(self.columns * 8)
+        self.display_on = self.charge_pump = self.all_on = False
+        self.rows = 64
+        self.addressing = 2                      # 0 = fill a rectangle, 2 = stay within a page
+        self.col0, self.col1, self.page0, self.page1 = 0, self.columns - 1, 0, 7
+        self.col = self.page = 0
+        self.control = None
+        self.command = []
+        self.data_bytes = 0
+
+    def on_start(self):
+        self.control, self.command = None, []
+
+    def on_write(self, byte):
+        if self.control is None:                 # first byte: what the rest means
+            self.control = byte
+        elif self.control == 0x40:               # display data
+            self.ram[self.page * self.columns + self.col] = byte
+            self.data_bytes += 1
+            self._advance()
+        elif self.control == 0x00:               # commands
+            self.command.append(byte)
+            if len(self.command) > self.PARAMS.get(self.command[0], 0):
+                self._run(self.command)
+                self.command = []
+
+    def _advance(self):
+        if self.addressing == 0:
+            self.col += 1
+            if self.col > self.col1:
+                self.col = self.col0
+                self.page = self.page0 if self.page >= self.page1 else self.page + 1
+        else:
+            self.col = (self.col + 1) % self.columns
+
+    def _run(self, c):
+        op = c[0]
+        if op in (0xAE, 0xAF):
+            self.display_on = op == 0xAF
+        elif op in (0xA4, 0xA5):
+            self.all_on = op == 0xA5
+        elif op == 0xA8:
+            self.rows = c[1] + 1
+        elif 0xB0 <= op <= 0xB7:
+            self.page = op & 7
+        elif op <= 0x0F:
+            self.col = (self.col & 0xF0) | op
+        elif op <= 0x1F:
+            self.col = ((op & 0x0F) << 4 | (self.col & 0x0F)) % self.columns
+        else:
+            self._run_own(c)
+
+    def _run_own(self, c):                       # commands only this controller has
+        op = c[0]
+        if op == 0x8D:
+            self.charge_pump = bool(c[1] & 0x04)
+        elif op == 0x20:
+            self.addressing = c[1] & 3
+        elif op == 0x21:
+            self.col0, self.col1 = c[1] & 127, c[2] & 127
+            self.col = self.col0
+        elif op == 0x22:
+            self.page0, self.page1 = c[1] & 7, c[2] & 7
+            self.page = self.page0
+
+    def lit(self):
+        """True if a real panel would be showing something."""
+        return self.display_on and self.charge_pump
+
+    def visible(self, pages, first_column=0, width=128):
+        """The part of the memory that is behind the glass."""
+        return b"".join(bytes(self.ram[p * self.columns + first_column:p * self.columns + first_column + width])
+                        for p in range(pages))
+
+
+class Sh1106Model(Ssd1306Model):
+    """The SH1106 differs where it matters to a driver: 132 columns of memory, no
+    rectangle-fill addressing, and a different command for its voltage converter."""
+
+    PARAMS = {0x81: 1, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1, 0xAD: 1}
+    COLUMNS = 132
+
+    def __init__(self, addr=0x3C, status=0x48):
+        super().__init__(addr=addr, status=status)
+        self.charge_pump = True                  # its converter is on after reset
+
+    def _run_own(self, c):
+        if c[0] == 0xAD:
+            self.charge_pump = bool(c[1] & 0x01)
+
+
 def uart_wave(data, tpb=8, lead=40, tail=40):
     """Pin levels, one per clock, for a UART sender (tpb = clocks per bit)."""
     w = [1] * lead

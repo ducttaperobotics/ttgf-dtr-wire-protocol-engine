@@ -15,6 +15,8 @@ Examples (from the repository root; replace the port with yours):
 
 The program is loaded with the chip clock at 8 MHz, then the clock is switched to --clock
 and the program is started.
+
+For an I2C OLED display see fpga/oled.py, which uses this file as a library.
 """
 
 import argparse
@@ -48,14 +50,46 @@ class FpgaHost:
         self.base_hz = base_hz
         self.mode = 0
         self.running = 0
+        self._batch = None
+        self.buffer_overflowed = False
 
-    async def _ok(self, data):
+    # ---- sending commands ---------------------------------------------------------
+    # Normally each command is sent and its reply awaited: one USB round trip each, which
+    # costs milliseconds. Between begin() and flush(), commands are only collected; flush()
+    # sends them all at once and then checks all the replies. Only commands whose reply is
+    # a plain OK can be collected this way.
+    def begin(self):
+        self._batch = []
+
+    async def flush(self):
+        batch, self._batch = self._batch, None
+        if not batch:
+            return
+        replies = await self.link.xfer(b"".join(c for c, _ in batch), len(batch))
+        for (command, problem), reply in zip(batch, replies):
+            if reply != OK:
+                raise BridgeError(problem or f"command {command[0]:02X} answered {reply:02X}")
+
+    async def _ok(self, data, problem=None):
+        if self._batch is not None:
+            self._batch.append((bytes(data), problem))
+            return
         reply = (await self.link.xfer(bytes(data), 1))[0]
         if reply != OK:
-            raise BridgeError(f"command {data[0]:02X} answered {reply:02X}, expected {OK:02X}")
+            raise BridgeError(problem or f"command {data[0]:02X} answered {reply:02X}, expected {OK:02X}")
+
+    def _now(self):
+        assert self._batch is None, "this operation needs a reply; call flush() first"
 
     async def ping(self):
+        self._now()
         return (await self.link.xfer(b"\x00", 1))[0] == PONG
+
+    async def version(self):
+        """2 for a bridge with the bulk commands, 1 for the original."""
+        self._now()
+        reply = (await self.link.xfer(b"\x0A", 1))[0]
+        return 1 if reply == 0x3F else reply
 
     async def reset(self):
         self.mode, self.running = 0, 0
@@ -92,7 +126,9 @@ class FpgaHost:
 
     async def read(self):
         """(uo_out, tx_taken, rx_valid, pin0, pin1)"""
+        self._now()
         uo, flags = await self.link.xfer(b"\x04", 2)
+        self.buffer_overflowed = bool(flags & 0x10)     # the bridge had to drop serial bytes
         return uo, flags & 1, (flags >> 1) & 1, (flags >> 2) & 1, (flags >> 3) & 1
 
     async def status(self):
@@ -113,6 +149,7 @@ class FpgaHost:
 
     async def tx(self, byte):
         """Queue one byte. Returns False if the FIFO stayed full."""
+        self._now()
         await self._ctrl(mode=0)
         reply = (await self.link.xfer(bytes([0x03, byte & 0xFF]), 1))[0]
         if reply not in (OK, FULL):
@@ -140,6 +177,41 @@ class FpgaHost:
             n = min(clocks, 255)
             await self._ok([0x07, n])
             clocks -= n
+
+    # ---- fast paths (bridge version 2) ------------------------------------------------
+    async def bulk_tx(self, data, i2c_pairs=False):
+        """Send many TX bytes with one command. With i2c_pairs the bridge follows each
+        byte with 0xFF, which is what programs/i2c.asm wants when only writing.
+        Whatever the program pushes back is not collected."""
+        data = bytes(data)
+        for k in range(0, len(data), 60000):
+            part = data[k:k + 60000]
+            self.mode = 0                                  # the bridge sets MODE 0 itself
+            await self._ok(bytes([0x09 if i2c_pairs else 0x08, len(part) & 0xFF, len(part) >> 8]) + part,
+                           "the program stopped taking bytes")
+
+    async def wait_status(self, mask, value):
+        """Wait inside the bridge until (status & mask) == value."""
+        self.mode = 3                                      # the bridge sets MODE 3 itself
+        await self._ok([0x0B, mask, value], "timed out waiting for the program")
+
+    async def i2c_write_fast(self, addr, data):
+        """Write to an I2C device in one USB round trip. Nothing is read back, so a missing
+        device goes unnoticed: check with i2c_write() or i2c_scan() once beforehand."""
+        own = self._batch is None
+        if own:
+            self.begin()
+        parked = ST_EMPTY | ST_STALL                       # waiting on "pull" at address 0
+        await self.wait_status(parked | 0x0F, parked)
+        for op in (0x65, 0x6A, 0x64, 0x68):                # START
+            await self.exec(op)
+        await self.bulk_tx([(addr << 1) & 0xFE] + list(data), i2c_pairs=True)
+        await self.wait_status(parked | 0x0F, parked)
+        for op in (0x64, 0x6A, 0x65):                      # STOP
+            await self.exec(op)
+        await self.cmd(CMD_ACK | CMD_CLR)                  # drop the uncollected echo bytes
+        if own:
+            await self.flush()
 
     # ---- I2C, for programs/i2c.asm (SDA = PIN0, SCL = PIN1) --------------------------
     async def _parked(self, tries=100):
