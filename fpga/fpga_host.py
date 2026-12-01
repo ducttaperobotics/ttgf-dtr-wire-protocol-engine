@@ -10,6 +10,8 @@ Examples (from the repository root; replace the port with yours):
     python3 fpga/fpga_host.py --port COM5 programs/uart_tx.asm --clock 921600 --text Hello
     python3 fpga/fpga_host.py --port COM5 programs/ws2812.asm --clock 8000000 --tx 0x20 0x00 0x00
     python3 fpga/fpga_host.py --port COM5 programs/uart_rx.asm --clock 76800 --watch 20
+    python3 fpga/fpga_host.py --port COM5 programs/i2c.asm --clock 1200000 --i2c-scan
+    python3 fpga/fpga_host.py --port COM5 programs/i2c.asm --clock 1200000 --i2c-write 0x50 0x00 --i2c-read 0x50 4
 
 The program is loaded with the chip clock at 8 MHz, then the clock is switched to --clock
 and the program is started.
@@ -66,9 +68,13 @@ class FpgaHost:
         return self.base_hz / div
 
     async def _ctrl(self, mode=None, run=None):
-        self.mode = self.mode if mode is None else mode
-        self.running = self.running if run is None else int(run)
-        await self._ok([0x01, self.mode | (self.running << 2)])
+        """Set MODE and RUN. Every command is a round trip over USB, so nothing is sent
+        when the lines already have the wanted levels."""
+        mode = self.mode if mode is None else mode
+        run = self.running if run is None else int(run)
+        if (mode, run) != (self.mode, self.running):
+            self.mode, self.running = mode, run
+            await self._ok([0x01, mode | (run << 2)])
 
     async def run(self, on=True):
         await self._ctrl(run=on)
@@ -76,7 +82,6 @@ class FpgaHost:
     async def strobe(self, mode, byte):
         await self._ctrl(mode=mode)
         await self._ok([0x02, byte & 0xFF])
-        await self._ctrl(mode=0)
 
     async def exec(self, op):
         """Run one instruction now (no delay, no side-set)."""
@@ -92,9 +97,7 @@ class FpgaHost:
 
     async def status(self):
         await self._ctrl(mode=3)
-        uo = (await self.read())[0]
-        await self._ctrl(mode=0)
-        return uo
+        return (await self.read())[0]
 
     async def load(self, prog):
         """Halt, write all program slots, run the program's init instructions and config."""
@@ -110,6 +113,7 @@ class FpgaHost:
 
     async def tx(self, byte):
         """Queue one byte. Returns False if the FIFO stayed full."""
+        await self._ctrl(mode=0)
         reply = (await self.link.xfer(bytes([0x03, byte & 0xFF]), 1))[0]
         if reply not in (OK, FULL):
             raise BridgeError(f"TX answered {reply:02X}")
@@ -117,11 +121,19 @@ class FpgaHost:
 
     async def rx(self):
         """The received byte if one is waiting (and release it), else None."""
+        await self._ctrl(mode=0)                    # uo_out shows the received byte in MODE 0
         uo, _, rx_valid, _, _ = await self.read()
         if not rx_valid:
             return None
         await self.cmd(CMD_ACK)
         return uo
+
+    async def rx_wait(self, tries=100):
+        for _ in range(tries):
+            v = await self.rx()
+            if v is not None:
+                return v
+        raise BridgeError("the program did not push a byte")
 
     async def wait(self, clocks):
         while clocks > 0:
@@ -129,10 +141,77 @@ class FpgaHost:
             await self._ok([0x07, n])
             clocks -= n
 
+    # ---- I2C, for programs/i2c.asm (SDA = PIN0, SCL = PIN1) --------------------------
+    async def _parked(self, tries=100):
+        """Wait until the program sits on its first instruction waiting for a byte."""
+        for _ in range(tries):
+            st = await self.status()
+            if st & ST_STALL and (st & 0x0F) == 0:
+                return
+        raise BridgeError("the I2C program is not waiting for a byte (is i2c.asm loaded and running?)")
+
+    async def i2c_start(self):
+        """START, or a repeated START when a transfer is already under way."""
+        await self._parked()
+        for op in (0x65, 0x6A, 0x64, 0x68):         # SDA high, SCL high, SDA low, SCL low
+            await self.exec(op)
+
+    async def i2c_stop(self):
+        await self._parked()
+        for op in (0x64, 0x6A, 0x65):               # SDA low, SCL high, SDA high
+            await self.exec(op)
+
+    async def i2c_byte(self, data, ack=False):
+        """Clock one byte. Send 0xFF to read. `ack` pulls SDA low in the ACK slot, which is
+        what a master does after every byte it reads except the last.
+        Returns (byte seen on the bus, True if the ACK slot was low)."""
+        if not await self.tx(data):
+            raise BridgeError("TX FIFO full")
+        seen = await self.rx_wait()
+        if not await self.tx(0x00 if ack else 0xFF):
+            raise BridgeError("TX FIFO full")
+        ack_level = await self.rx_wait() & 1
+        return seen, ack_level == 0
+
+    async def i2c_write(self, addr, data, stop=True):
+        """Returns True if the device acknowledged its address and every byte."""
+        await self.i2c_start()
+        ok = (await self.i2c_byte((addr << 1) & 0xFE))[1]
+        for b in data:
+            if not ok:
+                break
+            ok = (await self.i2c_byte(b))[1]
+        if stop or not ok:
+            await self.i2c_stop()
+        return ok
+
+    async def i2c_read(self, addr, count):
+        """Returns the bytes read, or None if nothing acknowledged the address."""
+        await self.i2c_start()
+        if not (await self.i2c_byte(((addr << 1) & 0xFE) | 1))[1]:
+            await self.i2c_stop()
+            return None
+        data = [(await self.i2c_byte(0xFF, ack=(k < count - 1)))[0] for k in range(count)]
+        await self.i2c_stop()
+        return bytes(data)
+
+    async def i2c_scan(self, first=0x08, last=0x77):
+        """Addresses that acknowledge."""
+        found = []
+        for addr in range(first, last + 1):
+            await self.i2c_start()
+            if (await self.i2c_byte(addr << 1))[1]:
+                found.append(addr)
+            await self.i2c_stop()
+        return found
+
 
 class SerialLink:
     def __init__(self, port, baud=115200, timeout=10.0):
-        import serial                    # pyserial
+        try:
+            import serial                # pyserial
+        except ImportError:
+            sys.exit("error: pyserial is not installed. Run:  pip install pyserial")
         self.ser = serial.Serial(port, baud, timeout=timeout)
         self.ser.reset_input_buffer()
 
@@ -162,6 +241,10 @@ async def main_async(args):
     print(f"\nchip clock: {actual:,.1f} Hz")
     await host.run(True)
 
+    if args.i2c_scan is not None or args.i2c_write or args.i2c_read:
+        await i2c_commands(host, args)
+        return
+
     for b in tx:
         while not await host.tx(b):
             pass                                     # FIFO full: try again
@@ -184,6 +267,28 @@ async def main_async(args):
     print(f"final status:   pc={st & 0x0F} " + (" ".join(flags) if flags else "(no flags)"))
 
 
+async def i2c_commands(host, args):
+    """The --i2c-* options. They expect programs/i2c.asm to be the loaded program."""
+    if args.i2c_scan is not None:
+        first, last = 0x08, 0x77
+        if len(args.i2c_scan) == 2:
+            first, last = int(args.i2c_scan[0], 0), int(args.i2c_scan[1], 0)
+        print(f"scanning 0x{first:02X}..0x{last:02X} (each address takes a moment over USB)")
+        found = await host.i2c_scan(first, last)
+        print("devices found:  " + (" ".join(f"0x{a:02X}" for a in found) if found else "none"))
+    wrote = True
+    if args.i2c_write:
+        addr, data = int(args.i2c_write[0], 0), [int(b, 0) & 0xFF for b in args.i2c_write[1:]]
+        wrote = await host.i2c_write(addr, data, stop=not args.i2c_read)
+        print(f"write 0x{addr:02X}:     " + " ".join(f"{b:02X}" for b in data)
+              + ("   acknowledged" if wrote else "   NOT acknowledged"))
+    if args.i2c_read and wrote:
+        addr, count = int(args.i2c_read[0], 0), int(args.i2c_read[1], 0)
+        data = await host.i2c_read(addr, count)
+        print(f"read  0x{addr:02X}:     "
+              + (" ".join(f"{b:02X}" for b in data) if data is not None else "address NOT acknowledged"))
+
+
 def main():
     ap = argparse.ArgumentParser(description="Run a piolite program on the FPGA.")
     ap.add_argument("program", help="assembly file, e.g. programs/blink.asm")
@@ -193,6 +298,12 @@ def main():
     ap.add_argument("--text", default="", help="text to send to the program, as bytes")
     ap.add_argument("--watch", type=float, default=2.0,
                     help="seconds to keep reporting pin changes and pushed bytes")
+    ap.add_argument("--i2c-scan", nargs="*", metavar="ADDR",
+                    help="with programs/i2c.asm: list the addresses that answer (optionally FIRST LAST)")
+    ap.add_argument("--i2c-write", nargs="+", metavar="N",
+                    help="with programs/i2c.asm: ADDRESS then the bytes to write")
+    ap.add_argument("--i2c-read", nargs=2, metavar=("ADDRESS", "COUNT"),
+                    help="with programs/i2c.asm: read COUNT bytes; after --i2c-write it uses a repeated START")
     asyncio.run(main_async(ap.parse_args()))
 
 

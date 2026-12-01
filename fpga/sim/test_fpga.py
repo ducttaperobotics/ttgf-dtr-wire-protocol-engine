@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 
 from fpga_host import ST_EMPTY, ST_STALL, FpgaHost                # noqa: E402
 from piolite_asm import assemble_file                              # noqa: E402
-from piolite_host import uart_decode, uart_wave                    # noqa: E402
+from piolite_host import I2CSlaveModel, uart_decode, uart_wave     # noqa: E402
 
 CPB = 8          # bridge clocks per serial bit in tb_fpga.v
 
@@ -135,6 +135,37 @@ async def test_uart_rx_over_bridge(dut):
                 got.append(v)
                 break
     assert got == msg, f"received {got}"
+
+
+async def run_i2c_slave(dut, slave):
+    """Connect the I2C device model to the two pins, stepping it once per chip clock."""
+    while True:
+        await RisingEdge(dut.clk_core)
+        await FallingEdge(dut.clk)
+        dut.ext0.value = slave.step(int(dut.pin1.value), int(dut.pin0.value))
+
+
+@cocotb.test()
+async def test_i2c_over_bridge(dut):
+    host = await start(dut)
+    assert await host.set_clock(1_200_000) == 1_200_000          # 100 kHz bus
+    await host.load(program("i2c"))
+    slave = I2CSlaveModel(addr=0x50, rdata=0xC5)
+    cocotb.start_soon(run_i2c_slave(dut, slave))
+    await host.run(True)
+
+    assert await host.i2c_scan(0x4E, 0x52) == [0x50]
+    assert await host.i2c_write(0x50, [0x3C, 0x7E])
+    assert slave.wrote == [0x3C, 0x7E]
+    assert not await host.i2c_write(0x23, [0x00]), "nobody is at 0x23"
+    assert await host.i2c_read(0x50, 2) == bytes([0xC5, 0xC5])
+    assert slave.master_ack == 1, "the last byte read should be NACKed"
+
+    starts, stops = slave.starts, slave.stops                    # write, repeated START, read
+    assert await host.i2c_write(0x50, [0x10], stop=False)
+    assert await host.i2c_read(0x50, 1) == bytes([0xC5])
+    assert (slave.starts, slave.stops) == (starts + 2, stops + 1)
+    assert await host.i2c_read(0x23, 1) is None
 
 
 @cocotb.test()

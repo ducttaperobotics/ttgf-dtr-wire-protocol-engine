@@ -6,7 +6,7 @@ Each `.asm` file here is one program for the chip. Assemble one to see its machi
 
 | File | What it does | Clock to use |
 |---|---|---|
-| `blink.asm` | Square wave on PIN1 | 16 x the frequency you want |
+| `blink.asm` | Flashes PIN1 ten times, then leaves it low | 16 x the flash rate you want |
 | `uart_tx.asm` | Serial transmitter on PIN0 | 8 x baud rate |
 | `uart_rx.asm` | Serial receiver on PIN0 | 8 x baud rate |
 | `ws2812.asm` | WS2812 LED driver on PIN1 | 8 MHz |

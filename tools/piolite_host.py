@@ -154,6 +154,57 @@ class PinHost:
         return v
 
 
+# ---- device models -------------------------------------------------------------------
+class I2CSlaveModel:
+    """A minimal open-drain I2C device: ACKs its address, stores bytes written to it and
+    returns `rdata` for every byte read. Call step() once per chip clock."""
+
+    def __init__(self, addr=0x50, rdata=0xC5):
+        self.addr, self.rdata = addr, rdata
+        self.pscl = self.psda = 1
+        self.bit, self.sh, self.rd, self.addressed, self.drive = -1, 0, 0, 0, 1
+        self.wrote, self.starts, self.stops, self.master_ack = [], 0, 0, None
+
+    def step(self, scl, sda):
+        """Give it the bus levels; returns what it does to SDA (0 = pull low, 1 = release)."""
+        if scl and self.pscl and self.psda and not sda:          # START
+            self.starts += 1
+            self.bit, self.sh, self.addressed, self.rd, self.drive = 0, 0, 0, 0, 1
+        elif scl and self.pscl and not self.psda and sda:        # STOP
+            self.stops += 1
+            self.bit, self.drive = -1, 1
+        elif scl and not self.pscl and self.bit >= 0:            # rising edge: sample
+            if self.bit < 8:
+                self.sh = (self.sh << 1) | sda
+            elif self.rd and self.addressed == 2:
+                self.master_ack = sda
+            self.bit += 1
+        elif not scl and self.pscl and self.bit >= 0:            # falling edge: drive
+            self.drive = 1
+            if self.bit == 8:
+                if self.addressed == 0:
+                    if (self.sh >> 1) == self.addr:
+                        self.addressed, self.rd, self.drive = 1, self.sh & 1, 0
+                    else:
+                        self.bit = -1
+                elif not self.rd:
+                    self.wrote.append(self.sh)
+                    self.drive = 0
+            elif self.bit == 9:
+                self.bit, self.sh = 0, 0
+                if self.addressed == 1:
+                    self.addressed = 2
+                if self.rd and self.addressed == 2:
+                    self.drive = (self.rdata >> 7) & 1
+            elif self.rd and self.addressed == 2 and self.bit < 8:
+                self.drive = (self.rdata >> (7 - self.bit)) & 1
+        self.pscl, self.psda = scl, sda
+        return self.drive
+
+    def __call__(self, host):                                    # use as a PinHost hook
+        host.sl0 = self.step(host.l1, host.l0)
+
+
 # ---- waveform helpers ---------------------------------------------------------------
 def uart_wave(data, tpb=8, lead=40, tail=40):
     """Pin levels, one per clock, for a UART sender (tpb = clocks per bit)."""
