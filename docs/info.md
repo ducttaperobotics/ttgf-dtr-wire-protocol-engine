@@ -66,7 +66,7 @@ One program is loaded at a time; the longest is 7 words.
 | WS2812 on PIN1 | `771 593 580 500` | `0x52` (after `0x68` to set PIN1 low) | 8 MHz |
 | I2C master, SDA PIN0, SCL PIN1 | `073 048 670 7F2 722 074 000` | `0x54` | 12 x SCL rate |
 | SPI transmit, data PIN0, clock PIN1 | `370 380` | `0x53` (after `0x6C` to set both pins low) | 4 x bit rate |
-| Square wave on PIN1 | `FE0 F00` | `0x52` | 16 x frequency |
+| Ten flashes on PIN1, then low | `049 FE0 F21 103` | `0x52` (after `0x68` to set PIN1 low) | 16 x flash rate |
 
 The I2C program moves one bus byte per two host bytes: the data byte (`0xFF` to read), then an
 ACK-control byte whose top bit is the level driven in the ACK slot (`0xFF` release, `0x00` acknowledge).
