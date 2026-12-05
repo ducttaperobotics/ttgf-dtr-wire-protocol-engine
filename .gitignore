@@ -4,6 +4,7 @@
 # Local Private directory
 .private
 
+.venv
 *.vcd
 *.fst
 *.fst.hier
