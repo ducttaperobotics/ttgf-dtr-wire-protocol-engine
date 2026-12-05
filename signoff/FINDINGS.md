@@ -111,11 +111,13 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **DEFERRED**. Each item records sour
   - **(b) To make 8 MHz the official spec:** set `src/config.json` `CLOCK_PERIOD` to 125 (or tighter,
     e.g. 100 — margin allows it), set `info.yaml` `clock_hz` to match, **re-harden and re-run full
     signoff.** Only this option changes the silicon identity and must go through CI again.
-- **Status:** APPROVED fix option (b) — re-harden for 8 MHz. **Config edits staged locally** (not yet
-  pushed): `src/config.json` `CLOCK_PERIOD` 126 → **125**; `info.yaml` `clock_hz` 50000000 → **8000000**.
-  No RTL change. Closure requires a new GDS build + full re-signoff in CI on the frozen commit, after
-  which `TAPEOUT_V1.md` is updated with the new build identity and slack numbers. Demonstrated entirely
-  from build artifacts; no test needed.
+- **Status:** FIXED and verified. Applied option (b): `src/config.json` `CLOCK_PERIOD` 126 → **125**;
+  `info.yaml` `clock_hz` 50000000 → **8000000** (no RTL change). Committed `2f7917f`, pushed; GDS re-harden
+  CI run `47581475529` succeeded. Re-signoff at 125 ns confirmed clean: setup **+47.47 ns** / hold
+  **+0.13 ns**, 0 violations across 9 corners; DRC 0 / LVS match / antenna / precheck pass; gate-level
+  regression **22/22** on the new netlist. New GDS `6d402324…`; netlist hash unchanged (`5dfabebe…`).
+  Remaining to fully close for release: merge to `main` and confirm the shuttle submission uses this
+  build. See `TAPEOUT_V1.md`.
 
 ---
 
