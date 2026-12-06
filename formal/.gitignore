@@ -1,0 +1,6 @@
+piolite_bmc/
+piolite_prove/
+piolite_cover/
+piolite/
+run.log
+*.vcd

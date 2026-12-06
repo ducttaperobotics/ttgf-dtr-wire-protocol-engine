@@ -253,4 +253,36 @@ module piolite #(
   assign pin_o    = cfg[2] ? 2'b00 : pins;  // open-drain: only ever pull low
   assign pin_oe   = cfg[2] ? ~pins : cfg[1:0];
 
+`ifdef FORMAL
+  // Formal properties (VALIDATION.md section 6, docs/FORMAL_PRIMER.md). Compiled only when
+  // FORMAL is defined, which the LibreLane/tapeout flow never does, so the synthesized netlist
+  // is byte-identical and the taped-out submission is unaffected. Checked by formal/piolite.sby.
+  // These are structural invariants (functions of the current state), so they need no
+  // host-timing assumptions: they hold for every legal and illegal host input sequence.
+
+  // Model the power-on reset the TT wrapper applies. The reset is synchronous, so hold rst_n low
+  // at t=0 and do not judge the chip until the first clock has loaded the reset state. Without
+  // this the solver may start in an unreachable state (e.g. wp=5) and the invariants are
+  // vacuously violated -- see docs/FORMAL_PRIMER.md on induction and unreachable states.
+  reg f_past_valid = 1'b0;
+  initial assume (!rst_n);
+  always @(posedge clk) f_past_valid <= 1'b1;
+
+  always @(posedge clk) if (f_past_valid) begin
+    // combinational safety: true every cycle
+    assert (!cfg[2] || (pin_o == 2'b00));            // open-drain never drives a pin high
+    assert (!cfg[2] || ((pin_oe & pin_o) == 2'b00)); // never oe=1 and o=1 together (bus-safe)
+    assert (!f_wr || (mode == 2'd0));                // only MODE-0 (TX) enqueues a byte
+    assert (!do_ld || txv);                          // never dequeue an empty FIFO
+    assert (!(taken && f_wr));                       // at most one accept per WR pulse
+    // state invariants: reset gives wp=rp=0 and ocnt=8
+    assert ((wp - rp) <= 3'd4);                      // TX FIFO occupancy never exceeds 4
+    assert (ocnt <= 4'd8);                           // OSR bit count stays in range (8 = empty)
+    // reachability: cover the corners so passes are not vacuous
+    cover (f_wr);                                    // a byte can be accepted
+    cover (do_ld);                                   // a byte can be consumed
+    cover ((wp - rp) == 3'd4);                       // the FIFO can actually fill
+  end
+`endif
+
 endmodule

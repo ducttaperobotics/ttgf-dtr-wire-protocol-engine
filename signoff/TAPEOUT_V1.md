@@ -63,7 +63,7 @@ margins add delay buffers.
 | Directed functional (§5, `test_directed`, 15 tests) | **PASS 15/15**; combined **22/22** | `.private/logs/combined-results.xml` |
 | FPGA harness sim (`fpga/sim`, bridge+chip, 14 tests) | **PASS 14/14** (incl. OLED/batched-cmd, WS2812 line-code, aux-gate cmd) | `.private/logs/fpga-sim.log` |
 | FPGA bitstream build (ICE40UP5K, final RTL) | **PASS** — 278/5280 LC (5%), Fmax ~33 MHz (PASS @12 MHz) | CI run `47591653951` |
-| Formal (VALIDATION.md §6) | **DEFERRED** (`formal/` empty) | see `docs/FUTURE_WORK.md` |
+| Formal (VALIDATION.md §6) | **PASS** — 7 control-path properties, bmc(20) + unbounded k-induction + 3 covers (post-freeze, branch `add/formal`; submission unaffected) | `formal/`, `docs/FORMAL_PRIMER.md` |
 
 ## 6. Go / no-go checklist (VALIDATION.md §7)
 
@@ -82,5 +82,7 @@ margins add delay buffers.
 **Verdict: GO**, conditional only on the non-engineering release step — confirming the shuttle
 submission points at this build (`29ac815`) before cutoff. All mandatory technical gates pass on the
 submission build: physical signoff clean at 8 MHz (setup +47.5 ns, hold +0.43 ns), and RTL +
-gate-level regressions 22/22. Residual low-risk item: deferred formal §6 (recorded in
-FINDINGS.md / FUTURE_WORK.md).
+gate-level regressions 22/22. (Formal §6, previously deferred, was since completed post-freeze on
+branch `add/formal`: 7 control-path properties pass bmc + unbounded induction + cover. It adds a
+fenced `` `ifdef FORMAL `` block compiled out of the tapeout flow, so the submission netlist is
+unchanged and the GO verdict stands.)
