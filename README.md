@@ -38,7 +38,10 @@ Opening the repository in a GitHub Codespace gives you these tools already insta
 
 ### 3. On an FPGA
 
-See [fpga/README.md](fpga/README.md) for the Digilent Cmod A7.
+See [fpga/README.md](fpga/README.md) for the Digilent Cmod A7. Stopping `fpga/demo_combo.py`
+leaves the OLED and the LED panel on their last picture. Turn both off with:
+
+    python3 fpga/off.py --port /dev/ttyUSB1
 
 ### 4. On GitHub
 
