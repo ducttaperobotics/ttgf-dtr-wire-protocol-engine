@@ -36,7 +36,7 @@ USUAL_ADDRESSES = (0x3C, 0x3D)
 
 async def connect(args):
     """Open the board, load the I2C program and start it."""
-    host = FpgaHost(SerialLink(args.port))
+    host = FpgaHost(SerialLink(args.port, baud=args.baud))
     if not await host.ping():
         sys.exit("error: the FPGA did not answer the ping")
     if await host.version() < 2:
@@ -299,6 +299,8 @@ async def fun(args):
 def main():
     ap = argparse.ArgumentParser(description="Drive an I2C OLED display from piolite on the FPGA.")
     ap.add_argument("--port", required=True, help="serial port of the board, e.g. COM5 or /dev/ttyUSB1")
+    ap.add_argument("--baud", type=int, default=2_000_000,
+                    help="PC<->FPGA serial baud; must match the bitstream (older ones: --baud 115200)")
     ap.add_argument("--clock", type=float, default=1_200_000,
                     help="chip clock in Hz; the I2C bus runs at a twelfth of it (default: 100 kHz bus)")
     ap.add_argument("--profile", choices=sorted(PROFILES), help="display type (default: what 'probe' saved)")

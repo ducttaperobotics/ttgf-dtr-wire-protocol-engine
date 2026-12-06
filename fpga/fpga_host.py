@@ -16,6 +16,9 @@ Examples (from the repository root; replace the port with yours):
 The program is loaded with the chip clock at 8 MHz, then the clock is switched to --clock
 and the program is started.
 
+The serial link defaults to 2 Mbaud, matching the bitstream built from fpga/cmod_a7_top.v
+(CLKS_PER_BIT=12). An older 115200-baud bitstream needs --baud 115200.
+
 For an I2C OLED display see fpga/oled.py, which uses this file as a library.
 """
 
@@ -279,7 +282,7 @@ class FpgaHost:
 
 
 class SerialLink:
-    def __init__(self, port, baud=115200, timeout=10.0):
+    def __init__(self, port, baud=2_000_000, timeout=10.0):
         try:
             import serial                # pyserial
         except ImportError:
@@ -302,7 +305,7 @@ async def main_async(args):
         sys.exit(f"error: {err}")
     tx = [int(b, 0) & 0xFF for b in args.tx] + list(args.text.encode())
 
-    host = FpgaHost(SerialLink(args.port))
+    host = FpgaHost(SerialLink(args.port, baud=args.baud))
     if not await host.ping():
         sys.exit("error: the FPGA did not answer the ping")
     await host.reset()
@@ -365,6 +368,9 @@ def main():
     ap = argparse.ArgumentParser(description="Run a piolite program on the FPGA.")
     ap.add_argument("program", help="assembly file, e.g. programs/blink.asm")
     ap.add_argument("--port", required=True, help="serial port of the board, e.g. COM5 or /dev/ttyUSB1")
+    ap.add_argument("--baud", type=int, default=2_000_000,
+                    help="PC<->FPGA serial baud; must match the bitstream (default 2000000; "
+                         "an older 115200 bitstream needs --baud 115200)")
     ap.add_argument("--clock", type=float, default=8_000_000, help="chip clock in Hz while running")
     ap.add_argument("--tx", nargs="*", default=[], metavar="BYTE", help="bytes to send to the program")
     ap.add_argument("--text", default="", help="text to send to the program, as bytes")

@@ -21,8 +21,8 @@ module cmod_a7_top (
     inout  wire       pio2           // PIN1
 );
 
-  // 12 MHz -> 24 MHz. 24 MHz divides to exactly 8 MHz (WS2812) and 1.2 MHz (I2C),
-  // and to within 0.2% of 921.6 kHz (115200 baud UART).
+  // 12 MHz -> 24 MHz. 24 MHz divides to exactly 8 MHz (WS2812), 1.2 MHz (I2C)
+  // and 2 MHz (the 2 Mbaud UART: fast enough to keep the WS2812 FIFO from underrunning).
   wire clk_fb, clk24, locked, clk, clk_core, core_ce;
   MMCME2_BASE #(
       .CLKIN1_PERIOD   (83.333),
@@ -46,7 +46,7 @@ module cmod_a7_top (
   always @(posedge clk) rst_sr <= {rst_sr[2:0], ~locked | btn[0]};
 
   piolite_fpga #(
-      .CLKS_PER_BIT(208)  // 24 MHz / 115200 baud
+      .CLKS_PER_BIT(12)  // 24 MHz / 2 Mbaud (host must open the port at 2000000)
   ) harness (
       .clk     (clk),
       .rst     (rst_sr[3]),
