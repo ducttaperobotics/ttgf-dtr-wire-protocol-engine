@@ -366,3 +366,59 @@ async def test_serial_buffer_overflow_is_flagged(dut):
     await host.read()
     assert not host.buffer_overflowed
 
+
+def ws2812_decode(log):
+    """Decode a per-chip-clock sample log of the WS2812 line into bytes.
+
+    Every bit begins with a rising edge; the line then stays high for T1H chip clocks
+    (6 for a 1, 3 for a 0 with T1=T2=T3=3/3/4) before falling. Return (bytes, high_runs),
+    with bits packed MSB first, which is the order the program shifts them out."""
+    bits, runs = [], []
+    i, n = 0, len(log)
+    while i < n:
+        if log[i] and (i == 0 or not log[i - 1]):           # rising edge = start of a bit
+            j = i
+            while j < n and log[j]:
+                j += 1
+            high = j - i
+            runs.append(high)
+            bits.append(1 if high >= 5 else 0)              # 6 -> 1, 3 -> 0 (threshold between)
+            i = j
+        else:
+            i += 1
+    out = bytearray()
+    for k in range(0, len(bits) - 7, 8):
+        b = 0
+        for bit in bits[k:k + 8]:
+            b = (b << 1) | bit
+        out.append(b)
+    return bytes(out), runs
+
+
+@cocotb.test()
+async def test_ws2812_waveform(dut):
+    """programs/ws2812.asm turns bytes into the WS2812 line code: each bit is a high
+    pulse, long for a 1 and short for a 0. Send a known pattern and read it back off PIN1.
+
+    (In this sim the modelled serial outpaces the chip, so the FIFO never underruns and the
+    bits are contiguous. On real hardware at 115200 the link is ~8.7x too slow and the line
+    tears between bytes, which is why the Cmod bridge is built at 2 Mbaud -- see fpga/README.md.)"""
+    host = await start(dut)
+    assert await host.set_clock(8_000_000) == 8_000_000         # WS2812 timing needs 8 MHz
+    await host.load(program("ws2812"))
+    log0, log1 = [], []
+    cocotb.start_soon(record_pins(dut, log0, log1))
+    await host.run(True)
+
+    msg = [0x81, 0x7E, 0x00, 0xFF, 0xAA, 0x55]                  # two LEDs' worth, varied bits
+    await host.bulk_tx(msg)
+    await host.wait_status(ST_EMPTY | ST_STALL, ST_EMPTY | ST_STALL)
+    await ClockCycles(dut.clk, 40)                              # let the last bit's low tail land
+
+    got, runs = ws2812_decode(log1)
+    dut._log.info("PIN1 decoded as WS2812: %s  (high runs: %s)", got.hex(), runs)
+    assert len(runs) == 8 * len(msg), f"expected {8 * len(msg)} bits, saw {len(runs)}"
+    assert set(runs) <= {3, 6}, f"every pulse should be a 0 (3 clocks) or 1 (6 clocks): {sorted(set(runs))}"
+    assert got == bytes(msg), f"sent {bytes(msg).hex()}, read back {got.hex()}"
+    assert int(dut.pin1.value) == 0, "the line rests low once the data runs out"
+

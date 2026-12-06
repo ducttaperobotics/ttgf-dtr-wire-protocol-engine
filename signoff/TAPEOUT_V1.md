@@ -61,7 +61,7 @@ margins add delay buffers.
 | RTL regression (`test`, 7 tests) | **PASS 7/7**, 0 fail/err | `.private/logs/baseline-results.xml` |
 | Gate-level regression (submission netlist, all 22) | **PASS 22/22**, 0 fail/err | `.private/artifacts/canonical/gl/results.xml` |
 | Directed functional (§5, `test_directed`, 15 tests) | **PASS 15/15**; combined **22/22** | `.private/logs/combined-results.xml` |
-| FPGA harness sim (`fpga/sim`, bridge+chip, 12 tests) | **PASS 12/12** (incl. OLED/batched-cmd paths) | `.private/logs/fpga-sim.log` |
+| FPGA harness sim (`fpga/sim`, bridge+chip, 13 tests) | **PASS 13/13** (incl. OLED/batched-cmd + WS2812 line-code) | `.private/logs/fpga-sim.log` |
 | FPGA bitstream build (ICE40UP5K, final RTL) | **PASS** — 278/5280 LC (5%), Fmax ~33 MHz (PASS @12 MHz) | CI run `47591653951` |
 | Formal (VALIDATION.md §6) | **DEFERRED** (`formal/` empty) | see `docs/FUTURE_WORK.md` |
 
