@@ -142,6 +142,16 @@ default). The OLED phase ends frozen on "See the LED screen!"; during the WS2812
 (PIN0) floats high, no I2C START occurs, and the OLED simply holds that picture. Nothing is
 damaged either way.
 
+Stopping the demo leaves both on their last picture. `off.py` turns the OLED off and blanks
+the panel. Stop the demo first so it releases the serial port:
+
+    python3 fpga/off.py --port COM5
+
+It sends the SSD1306 display-off command (`0xAE`), then latches an all-black WS2812 frame.
+A low data line does not clear pixels that are already lit, so the black frame is what turns
+the panel off. With the matrix gate present it opens the gate for that frame and closes it
+again afterwards. Address and panel type come from the settings `oled.py probe` saved.
+
 Because the OLED's SCL and the WS2812 DATA are the same pin, the panel speckles *while the
 OLED animates* unless you add the optional gate below.
 
