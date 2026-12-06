@@ -61,6 +61,8 @@ margins add delay buffers.
 | RTL regression (`test`, 7 tests) | **PASS 7/7**, 0 fail/err | `.private/logs/baseline-results.xml` |
 | Gate-level regression (submission netlist, all 22) | **PASS 22/22**, 0 fail/err | `.private/artifacts/canonical/gl/results.xml` |
 | Directed functional (§5, `test_directed`, 15 tests) | **PASS 15/15**; combined **22/22** | `.private/logs/combined-results.xml` |
+| FPGA harness sim (`fpga/sim`, bridge+chip, 12 tests) | **PASS 12/12** (incl. OLED/batched-cmd paths) | `.private/logs/fpga-sim.log` |
+| FPGA bitstream build (ICE40UP5K, final RTL) | **PASS** — 278/5280 LC (5%), Fmax ~33 MHz (PASS @12 MHz) | CI run `47591653951` |
 | Formal (VALIDATION.md §6) | **DEFERRED** (`formal/` empty) | see `docs/FUTURE_WORK.md` |
 
 ## 6. Go / no-go checklist (VALIDATION.md §7)
@@ -73,8 +75,8 @@ margins add delay buffers.
 - [x] **Operating clock reconciled (F-002)** — `CLOCK_PERIOD=125` (8 MHz), `info.yaml clock_hz=8000000`.
 - [x] Hold margin strengthened to +0.43 ns (PL 0.25 / GRT 0.1).
 - [x] Merged to `main` (PR #5, merge `29ac815`); canonical GDS run `47587992651` success.
-- [ ] Pin mapping / reset / host-timing contract confirmed and documented.
-- [ ] FPGA demonstration on final RTL (optional, if feasible).
+- [x] FPGA demonstration on final RTL (sim + bitstream): `fpga/sim` 12/12 and ICE40UP5K bitstream build pass; **on-board hardware run (Cmod A7: WS2812/I2C/UART) remains a bench task for the owner.**
+- [ ] Pin mapping / reset / host-timing contract confirmed and documented (pins verified via LVS port match; host-timing contract still only in RTL comments + `Host`/bridge models).
 - [ ] **Confirm the TinyTapeout shuttle submission points at `29ac815` and matches GDS `70bf4e09…`, before the cutoff.**
 
 **Verdict: GO**, conditional only on the non-engineering release step — confirming the shuttle
