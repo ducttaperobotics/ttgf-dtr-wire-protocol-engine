@@ -132,7 +132,7 @@ Harness `formal/piolite.sby`; properties in a fenced `` `ifdef FORMAL `` block i
   consumed (step 3), FIFO full (step 9) — so no assertion is vacuous.
 - The properties are structural (functions of current state), so they need **no host-timing
   assumptions**; they hold for every input sequence. A host-timing contract remains the next layer
-  for protocol-level liveness. See `docs/FORMAL_PRIMER.md`.
+  for protocol-level liveness. See `formal/FORMAL_PRIMER.md`.
 - Randomized model-vs-RTL comparison and `eqy` equivalence (the rest of §6) are not yet done.
 
 ## 7. Final release (P0)
