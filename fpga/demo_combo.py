@@ -57,13 +57,23 @@ async def load_ws2812(host):
     await host.run(True)
 
 
+async def oled_freeze(display, top="See the", bottom="LED screen!"):
+    """Draw a static two-line message and leave it on the glass (no more I2C traffic)."""
+    display.clear()
+    display.text(0, 0, top, scale=2)
+    display.text(0, 18 if display.height <= 32 else 36, bottom, scale=1)
+    await display.show()
+
+
 async def oled_pass(display, message):
-    """One run through the OLED scenes (oled.fun() loops these forever; here, once)."""
+    """One run through the OLED scenes, then freeze on a call to action instead of ending
+    on the bouncing balls. Freezing stops the I2C traffic so the shared pin goes quiet."""
     await oled.scene_title(display, 30)
     await oled.scene_life(display, 150)
     await oled.scene_marquee(display, message)
     await oled.scene_waves(display, 100)
     await oled.scene_balls(display, 120)
+    await oled_freeze(display)
 
 
 async def ws2812_pass(host, m):
@@ -88,6 +98,11 @@ async def main_async(args):
     if args.baud < 1_000_000:
         print(ws2812.BANDWIDTH_NOTE)
 
+    # start with the panel dark
+    await load_ws2812(host)
+    m.clear()
+    await ws2812.show(host, m)
+
     rounds = 0
     while True:
         rounds += 1
@@ -100,8 +115,14 @@ async def main_async(args):
         await display.init()
         await oled_pass(display, args.message)
 
+        # Move to the matrix. Loading its program halts I2C, so the OLED keeps showing
+        # "See the LED screen!". Blank the panel to clear the speckle the I2C clocking left
+        # on the shared pin, hold a beat (OLED message up, panel dark), then animate.
         print(f"== round {rounds}: WS2812 ==")
         await load_ws2812(host)
+        m.clear()
+        await ws2812.show(host, m)                    # all-black frame -> panel dark
+        await asyncio.sleep(1.5)
         await ws2812_pass(host, m)
 
         if not args.loop:
