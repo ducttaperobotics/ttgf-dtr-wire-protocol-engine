@@ -138,9 +138,28 @@ program, reloading the chip between them (the chip holds only one 8-instruction 
     python3 fpga/demo_combo.py --port COM5 --loop --message "piolite!"
 
 Leave both devices wired. They share PIN1, so run order matters: OLED first, WS2812 last (the
-default). During the OLED phase the LEDs flicker from the I2C clocking on PIN1 (harmless);
-during the WS2812 phase SDA (PIN0) floats high, no I2C START occurs, and the OLED simply holds
-its last picture. Nothing is damaged either way.
+default). The OLED phase ends frozen on "See the LED screen!"; during the WS2812 phase SDA
+(PIN0) floats high, no I2C START occurs, and the OLED simply holds that picture. Nothing is
+damaged either way.
+
+Because the OLED's SCL and the WS2812 DATA are the same pin, the panel speckles *while the
+OLED animates* unless you add the optional gate below.
+
+### Optional: keep the panel dark during the OLED phase (AND-gate)
+
+Put a 2-input AND gate (e.g. a 74HC08) in the WS2812 DATA line:
+
+    pio2 (PIN1) ---A\
+                      )AND--- WS2812 DIN
+    matrix_en  ---B/
+
+`matrix_en` is a bitstream output on **DIP pin 3 (pio3, package A16)**, driven by bridge
+command `0C` (`FpgaHost.set_aux`). It resets high (gate passes), so the standalone `ws2812.py`
+demos work unchanged. `demo_combo.py` pulls it **low during the OLED phase** (DATA forced low ->
+panel dark) and **high during the WS2812 phase**. `oled.py` also pulls it low, and `ws2812.py`
+raises it, so each tool leaves the gate in the right state. Needs the bridge at version 3
+(rebuild the bitstream); on an older bitstream the demos skip the gate and the panel speckles as
+before. Power the 74HC08 from 3.3 V and tie its unused inputs.
 
 ## Simulate the harness
 

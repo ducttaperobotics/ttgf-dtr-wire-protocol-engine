@@ -19,8 +19,9 @@
  *   08 lo hi ...  send that many TX bytes, one after another      -> 4B, or 46 if the chip stopped taking them
  *   09 lo hi ...  the same, with an FF byte sent after each one   -> 4B or 46
  *                 (the pairing programs/i2c.asm expects when only writing)
- *   0A            bridge version                     -> 02
+ *   0A            bridge version                     -> 03
  *   0B mask val   set MODE 3 and wait until (status & mask) == val -> 4B, or 46 after 4095 chip clocks
+ *   0C b          set the aux pin (external matrix-enable gate) to b[0]; 1 = pass, default -> 4B
  *   anything else                                    -> 3F ('?')
  *
  * Commands 08 and 09 set MODE to 0 and do not collect what the program pushes back.
@@ -36,6 +37,7 @@ module piolite_bridge #(
     input  wire       rst,         // synchronous, active high
     input  wire       uart_rx,
     output wire       uart_tx,
+    output reg        aux,         // external gate enable (matrix-enable); 1 = pass, default
     output reg        core_ce,     // one clk-wide pulse for every chip clock
     output reg        core_rst_n,
     output reg  [7:0] bus,         // chip host pins
@@ -171,7 +173,7 @@ module piolite_bridge #(
   // ---------------------------------------------------------------- command handler
   localparam S_IDLE = 3'd0, S_ARGS = 3'd1, S_RUN = 3'd2, S_WAIT = 3'd3, S_UNTIL = 3'd4,
              S_REPLY = 3'd5, S_SENT = 3'd6, S_DATA = 3'd7;
-  localparam OK = 8'h4B, FULL = 8'h46, WHAT = 8'h3F, PONG = 8'h5A, VERSION = 8'h02;
+  localparam OK = 8'h4B, FULL = 8'h46, WHAT = 8'h3F, PONG = 8'h5A, VERSION = 8'h03;
 
   reg [2:0]  state;
   reg [2:0]  phase;
@@ -199,6 +201,7 @@ module piolite_bridge #(
       wr         <= 1'b0;
       mode       <= 2'd0;
       run        <= 1'b0;
+      aux        <= 1'b1;   // gate open (pass) until the host closes it
       div        <= 24'd3;  // 8 MHz from 24 MHz
     end else begin
       case (state)
@@ -209,7 +212,7 @@ module piolite_bridge #(
           phase <= 3'd0;
           two   <= 1'b0;
           case (b_q)
-            8'h01, 8'h02, 8'h03, 8'h07: begin
+            8'h01, 8'h02, 8'h03, 8'h07, 8'h0C: begin
               need  <= 2'd1;
               state <= S_ARGS;
             end
@@ -341,6 +344,12 @@ module piolite_bridge #(
 
           8'h0A: begin
             reply0 <= VERSION;
+            state  <= S_REPLY;
+          end
+
+          8'h0C: begin
+            aux    <= a0[0];
+            reply0 <= OK;
             state  <= S_REPLY;
           end
 

@@ -98,6 +98,12 @@ class FpgaHost:
         self.mode, self.running = 0, 0
         await self._ok([0x06])
 
+    async def set_aux(self, on):
+        """Drive the harness aux pin, the enable for an external WS2812 AND-gate: True = pass
+        the data through, False = hold the gated line low (panel dark). Needs bridge version
+        >= 3; older bridges reject command 0C."""
+        await self._ok([0x0C, 1 if on else 0])
+
     async def set_clock(self, hz):
         """Set the chip clock; returns the frequency actually used."""
         div = max(1, min((1 << 24) - 1, round(self.base_hz / hz)))

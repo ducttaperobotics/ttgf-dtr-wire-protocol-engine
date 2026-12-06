@@ -39,10 +39,13 @@ async def connect(args):
     host = FpgaHost(SerialLink(args.port, baud=args.baud))
     if not await host.ping():
         sys.exit("error: the FPGA did not answer the ping")
-    if await host.version() < 2:
+    ver = await host.version()
+    if ver < 2:
         sys.exit("error: this needs the newer serial bridge. Rebuild the bitstream "
                  "(vivado -mode batch -source fpga/build.tcl) and load it again.")
     await host.reset()
+    if ver >= 3:
+        await host.set_aux(False)                      # mute an external WS2812 gate, if present
     await host.set_clock(8_000_000)
     await host.load(assemble_file(os.path.join(HERE, "..", "programs", "i2c.asm")))
     await host.set_clock(args.clock)

@@ -192,10 +192,13 @@ async def connect(args):
     host = FpgaHost(SerialLink(args.port, baud=args.baud))
     if not await host.ping():
         sys.exit("error: the FPGA did not answer the ping")
-    if await host.version() < 2:
+    ver = await host.version()
+    if ver < 2:
         sys.exit("error: this needs the newer serial bridge (bulk send). Rebuild the "
                  "bitstream and load it again.")
     await host.reset()
+    if ver >= 3:
+        await host.set_aux(True)                       # open the external matrix gate, if present
     await host.set_clock(8_000_000)
     await host.load(assemble_file(WS2812_ASM))
     actual = await host.set_clock(8_000_000)          # WS2812 timing needs 8 MHz

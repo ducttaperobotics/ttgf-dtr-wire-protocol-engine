@@ -17,9 +17,12 @@ set_property -dict { PACKAGE_PIN J17 IOSTANDARD LVCMOS33 } [get_ports uart_txd_i
 set_property -dict { PACKAGE_PIN M3 IOSTANDARD LVCMOS33 PULLUP true } [get_ports pio1]
 set_property -dict { PACKAGE_PIN L3 IOSTANDARD LVCMOS33 PULLUP true } [get_ports pio2]
 
+## DIP pin 3 (pio3): drives the enable of an external WS2812 AND-gate. Plain output.
+set_property -dict { PACKAGE_PIN A16 IOSTANDARD LVCMOS33 } [get_ports matrix_en]
+
 set_property CFGBVS VCCO [current_design]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
 
 ## Inputs from outside are synchronised in the design; outputs have no timing requirement.
 set_false_path -from [get_ports {btn[*] uart_txd_in pio1 pio2}]
-set_false_path -to   [get_ports {led[*] uart_rxd_out pio1 pio2}]
+set_false_path -to   [get_ports {led[*] uart_rxd_out pio1 pio2 matrix_en}]

@@ -6,6 +6,7 @@
  *
  *   USB serial port  <->  bridge  <->  chip host pins
  *   DIP pin 1 (pio1) = PIN0, DIP pin 2 (pio2) = PIN1, both with weak pull-ups
+ *   DIP pin 3 (matrix_en, pio3/A16) = external WS2812 AND-gate enable (host command 0C)
  *   LED1 follows PIN0, LED2 follows PIN1, BTN0 resets everything
  */
 
@@ -18,7 +19,8 @@ module cmod_a7_top (
     input  wire       uart_txd_in,   // from the PC
     output wire       uart_rxd_out,  // to the PC
     inout  wire       pio1,          // PIN0
-    inout  wire       pio2           // PIN1
+    inout  wire       pio2,          // PIN1
+    output wire       matrix_en      // DIP pin 3 (pio3/A16): enable for an external WS2812 AND-gate
 );
 
   // 12 MHz -> 24 MHz. 24 MHz divides to exactly 8 MHz (WS2812), 1.2 MHz (I2C)
@@ -56,7 +58,8 @@ module cmod_a7_top (
       .uart_tx (uart_rxd_out),
       .pin0    (pio1),
       .pin1    (pio2),
-      .led     (led)
+      .led     (led),
+      .aux     (matrix_en)
   );
 
   wire _unused = &{btn[1], 1'b0};

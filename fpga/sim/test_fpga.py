@@ -202,7 +202,7 @@ async def dut_reply(host, opcode):
 @cocotb.test()
 async def test_version_and_batched_commands(dut):
     host = await start(dut)
-    assert await host.version() == 2
+    assert await host.version() == 3
     await host.set_clock(8_000_000)
     prog = program("blink")
     host.begin()                                                # the whole load in one message
@@ -421,4 +421,19 @@ async def test_ws2812_waveform(dut):
     assert set(runs) <= {3, 6}, f"every pulse should be a 0 (3 clocks) or 1 (6 clocks): {sorted(set(runs))}"
     assert got == bytes(msg), f"sent {bytes(msg).hex()}, read back {got.hex()}"
     assert int(dut.pin1.value) == 0, "the line rests low once the data runs out"
+
+
+@cocotb.test()
+async def test_aux_gate(dut):
+    """Command 0C drives the aux pin that enables an external WS2812 AND-gate. It resets to
+    1 (gate open, data passes) and then follows bit 0 of the command byte."""
+    host = await start(dut)
+    assert await host.version() == 3
+    assert int(dut.aux.value) == 1, "aux should reset to 1 (gate open)"
+    await host.set_aux(False)
+    await ClockCycles(dut.clk, 4)
+    assert int(dut.aux.value) == 0, "set_aux(False) should pull the gate low"
+    await host.set_aux(True)
+    await ClockCycles(dut.clk, 4)
+    assert int(dut.aux.value) == 1, "set_aux(True) should open the gate again"
 

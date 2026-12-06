@@ -19,7 +19,8 @@ module piolite_fpga #(
     output wire uart_tx,
     inout  wire pin0,
     inout  wire pin1,
-    output wire [1:0] led   // led[0] follows PIN0, led[1] follows PIN1
+    output wire [1:0] led,  // led[0] follows PIN0, led[1] follows PIN1
+    output wire aux         // external gate enable (matrix-enable); host command 0C
 );
 
   wire [7:0] bus, uo_out, uio_out, uio_oe;
@@ -39,6 +40,7 @@ module piolite_fpga #(
       .uart_rx   (uart_rx),
       .uart_tx   (uart_tx),
       .core_ce   (core_ce),
+      .aux       (aux),
       .core_rst_n(core_rst_n),
       .bus       (bus),
       .wr        (wr),

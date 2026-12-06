@@ -17,6 +17,7 @@ module tb_fpga ();
   wire uart_tx;
   wire core_ce;
   wire [1:0] led;
+  wire aux;              // external matrix-enable gate output (host command 0C)
 
   // Clock gate: the enable is captured while clk is low, so clk_core never glitches.
   reg ce_l;
@@ -42,7 +43,8 @@ module tb_fpga ();
       .uart_tx (uart_tx),
       .pin0    (pin0),
       .pin1    (pin1),
-      .led     (led)
+      .led     (led),
+      .aux     (aux)
   );
 
 endmodule

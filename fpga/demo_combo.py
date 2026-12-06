@@ -87,8 +87,18 @@ async def main_async(args):
     host = FpgaHost(SerialLink(args.port, baud=args.baud))
     if not await host.ping():
         sys.exit("error: the FPGA did not answer the ping")
-    if await host.version() < 2:
+    ver = await host.version()
+    if ver < 2:
         sys.exit("error: this needs the newer serial bridge. Rebuild the bitstream and load it again.")
+    gated = ver >= 3
+
+    async def gate(on):
+        """Open (True) or close (False) the external matrix-enable gate, if the bitstream has it."""
+        if gated:
+            await host.set_aux(on)
+
+    print("matrix gate: " + ("present -> panel stays dark during the OLED phase"
+                             if gated else "not in this bitstream -> panel speckles during the OLED phase"))
 
     saved = oled.saved_settings()
     profile = args.profile or saved.get("profile", "ssd1306-128x32")
@@ -98,7 +108,8 @@ async def main_async(args):
     if args.baud < 1_000_000:
         print(ws2812.BANDWIDTH_NOTE)
 
-    # start with the panel dark
+    # start with the gate open and the panel dark
+    await gate(True)
     await load_ws2812(host)
     m.clear()
     await ws2812.show(host, m)
@@ -107,6 +118,7 @@ async def main_async(args):
     while True:
         rounds += 1
         print(f"\n== round {rounds}: OLED ==")
+        await gate(False)                            # mute the panel while I2C drives the shared pin
         await load_i2c(host, args.i2c_clock)
         if not await host.i2c_write(addr, []):
             sys.exit(f"error: no I2C device at 0x{addr:02X}. "
@@ -120,6 +132,7 @@ async def main_async(args):
         # on the shared pin, hold a beat (OLED message up, panel dark), then animate.
         print(f"== round {rounds}: WS2812 ==")
         await load_ws2812(host)
+        await gate(True)                             # open the gate so the panel can light again
         m.clear()
         await ws2812.show(host, m)                    # all-black frame -> panel dark
         await asyncio.sleep(1.5)
