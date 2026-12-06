@@ -111,26 +111,27 @@ Legend: **PASS** / **FAIL** / **BLOCKED** / **DEFERRED**. Each item records sour
   - **(b) To make 8 MHz the official spec:** set `src/config.json` `CLOCK_PERIOD` to 125 (or tighter,
     e.g. 100 — margin allows it), set `info.yaml` `clock_hz` to match, **re-harden and re-run full
     signoff.** Only this option changes the silicon identity and must go through CI again.
-- **Status:** FIXED and verified. Applied option (b): `src/config.json` `CLOCK_PERIOD` 126 → **125**;
-  `info.yaml` `clock_hz` 50000000 → **8000000** (no RTL change). Committed `2f7917f`, pushed; GDS re-harden
-  CI run `47581475529` succeeded. Re-signoff at 125 ns confirmed clean: setup **+47.47 ns** / hold
-  **+0.13 ns**, 0 violations across 9 corners; DRC 0 / LVS match / antenna / precheck pass; gate-level
-  regression **22/22** on the new netlist. New GDS `6d402324…`; netlist hash unchanged (`5dfabebe…`).
-  Remaining to fully close for release: merge to `main` and confirm the shuttle submission uses this
-  build. See `TAPEOUT_V1.md`.
+- **Status:** FIXED, verified, and merged to `main`. Applied option (b): `src/config.json` `CLOCK_PERIOD`
+  126 → **125**; `info.yaml` `clock_hz` 50000000 → **8000000** (no RTL change). Merged via PR #5 (merge
+  commit `29ac815`). Canonical GDS run `47587992651` on `main` is clean at 125 ns: setup **+47.53 ns** /
+  hold **+0.43 ns** (strengthened — see F-003), 0 violations across 9 corners; DRC 0 / LVS match /
+  antenna / precheck pass; gate-level regression **22/22**. Submission GDS `70bf4e09…`, netlist
+  `a9a9d8ed…`. Only the non-engineering release step remains (point the shuttle submission at `29ac815`).
+  See `TAPEOUT_V1.md`.
 
 ---
 
 ## F-003 — Max-slew (367) and max-cap (1) violations at slow corner — OBSERVED, non-blocking — DEFERRED
 
 - **Severity:** Low. Did not block the flow or precheck; mandatory gates (DRC/LVS/antenna/setup/hold) pass.
-- **Observed:** `design__max_slew_violation__count` = 367 (337 at `nom_ss_125C_3v00`, 11 at tt, 0 at ff);
-  `design__max_cap_violation__count` = 1 (on a clock-buffer net `max_cap34`, `clkbuf_1`). Worst slew
-  ≈ 6.48 ns vs 3.0 ns limit, concentrated at the slow/hot corner; several on hold-fix delay buffers
-  (`dlyb_1`) and a clock buffer.
+- **Observed (submission build `29ac815`):** `design__max_slew_violation__count` = 382 (331 at
+  `nom_ss_125C_3v00`, 11 at tt, 0 at ff); `design__max_cap_violation__count` = 1 (clock-buffer net,
+  `clkbuf_1`). Worst slew ≈ 6.5 ns vs 3.0 ns limit, concentrated at the slow/hot corner; several on
+  hold-fix delay buffers (`dlyb_1`). Count rose from 367 on the +0.13 ns build because strengthening the
+  hold margin added delay buffers — an accepted trade for the healthier +0.43 ns hold.
 - **Why non-blocking here:** violations are at the slow corner, where hold is not the risk and setup has
-  **+48 ns** margin to absorb slew-induced extra delay (already captured by STA, which still passes);
-  the fast corner (hold-critical) has **0** slew violations.
+  **+47.5 ns** margin to absorb slew-induced extra delay (already captured by STA, which still passes);
+  the fast corner (hold-critical, now **+0.43 ns**) has **0** slew violations.
 - **Residual risk:** degraded edge rates/SI at the slow corner; acceptable for this design given margins,
   but worth cleaning up. See `docs/FUTURE_WORK.md`.
 - **Evidence:** `.private/artifacts/baseline/GDS_logs/runs/wokwi/final/metrics.json`;

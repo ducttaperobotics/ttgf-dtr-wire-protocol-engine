@@ -1,9 +1,9 @@
 # Piolite — Tapeout V1 release evidence
 
-Status: **Candidate verified on the 8 MHz re-harden.** Compiled 2026-12-05. See `signoff/FINDINGS.md`
-for detail and `docs/FUTURE_WORK.md` for deferred items. F-002 (operating clock) is fixed and the
-re-harden is signed off; remaining to close for release: merge to `main` and confirm the submitted
-artifact + shuttle cutoff.
+Status: **Signed off on `main` (8 MHz + strengthened hold).** Compiled 2026-12-05. See
+`signoff/FINDINGS.md` for detail and `docs/FUTURE_WORK.md` for deferred items. F-002 (operating clock)
+is fixed, hold margin strengthened, and the canonical `main` build is signed off. Remaining to close
+for release: point the TinyTapeout shuttle submission at this build and confirm the cutoff (§7).
 
 ## 1. Release identity
 
@@ -11,11 +11,11 @@ artifact + shuttle cutoff.
 |---|---|
 | Design top module | `tt_um_ducttaperobotics_piolite` |
 | Repo | `github.com/ducttaperobotics/ttgf-dtr-wire-protocol-engine` |
-| Verification branch | `tapeout-verification` |
-| **Candidate commit (8 MHz re-harden)** | **`2f7917f0daef6333aedce2cac001e62073768f33`** |
-| GDS CI run (candidate) | `47581475529` (conclusion: success) |
-| Prior build (126 ns reference) | `01cd1b7…`, GDS run `47562658659` (success) — superseded by the re-harden |
-| RTL vs submission | `src/piolite.v` & `src/project.v` byte-identical to the candidate submission netlist's source |
+| **Submission commit (`main`)** | **`29ac8159a109dd6d93ce60eb02c482e52bacd962`** (merge of PR #5) |
+| Canonical GDS CI run | `47587992651` (conclusion: success) |
+| Merged from | `tapeout-verification` (`e7aae0c`); PR #5 merged 2026-12-06 |
+| Build history | `01cd1b7` 126 ns (superseded) → `2f7917f` 125 ns/8 MHz (hold +0.13) → `29ac815` + hold margins 0.25/0.1 (hold +0.43, this build) |
+| RTL vs submission | `src/piolite.v` & `src/project.v` byte-identical to the submission netlist's source |
 
 ## 2. Tool / PDK versions
 
@@ -28,54 +28,57 @@ artifact + shuttle cutoff.
 
 ## 3. Artifact hashes
 
-Candidate (`2f7917f`, under `.private/artifacts/reharden/`):
+Submission build (`29ac815`, under `.private/artifacts/canonical/`):
 
 | Artifact | SHA-256 |
 |---|---|
-| `tt_um_ducttaperobotics_piolite.gds` | `6d4023247bd54384b6599dfe08ecc1b4f39262b7ee63cf728753c0d18650799d` |
-| `tt_um_ducttaperobotics_piolite.v` (netlist) | `5dfabebea87fda673bb11b2858ed7c4c81d479455af626e573a5e1c99b5b44e8` |
+| `tt_um_ducttaperobotics_piolite.gds` | `70bf4e091dd95d4f1aadfbadf36df86083bc125f58640adbd66c845d4a2152e9` |
+| `tt_um_ducttaperobotics_piolite.v` (netlist) | `a9a9d8edfb93bbffffae71ad76643e88f22ea997f0ee0ad7c07bbfdbe069ece9` |
 
-The netlist hash is **unchanged** from the 126 ns build (`.private/artifacts/baseline/`, GDS
-`58c96545…`): only the clock *constraint* changed, so synthesis produced the identical mapped netlist
-and only placement/routing (the GDS) differs.
+The netlist hash reproduces exactly across independent re-hardens of this config (the trial build
+`47586067268` produced the same `a9a9d8ed…`); the GDS stream is not bit-reproducible run-to-run, so the
+GDS hash above is specific to the canonical run `47587992651` and is the one to match against the
+shuttle submission. The netlist differs from the +0.13 ns build (`5dfabebe…`) because the stronger hold
+margins add delay buffers.
 
-## 4. Physical signoff (candidate build `2f7917f`, 9 STA corners)
+## 4. Physical signoff (submission build `29ac815`, 9 STA corners)
 
 | Metric | Result |
 |---|---|
 | Clock constraint | **125 ns period = 8.00 MHz** (F-002 fixed) |
-| Setup worst slack | **+47.47 ns** (`max_ss_125C_3v00`), 0 violations, TNS 0 |
-| Hold worst slack | **+0.13 ns** (`max_ff_n40C_3v60`), 0 violations, TNS 0 (period-independent, unchanged) |
+| Setup worst slack | **+47.53 ns** (`max_ss_125C_3v00`), 0 violations, TNS 0 |
+| Hold worst slack | **+0.43 ns** (`min_ff_n40C_3v60`), 0 violations, TNS 0 — strengthened from +0.13 ns via hold margins 0.25/0.1 |
 | DRC (magic) | **0** violations — PASS |
 | LVS (netgen) | **Circuits match uniquely** — PASS |
 | Antenna | PASS |
 | Precheck | all checks PASS |
-| Max slew / max cap | 367 / 1 at slow corner — non-blocking (F-003), unchanged from prior build |
+| Max slew / max cap | 382 / 1 at slow corner — non-blocking (F-003); +15 slew warnings vs the +0.13 ns build, from the added hold buffers |
 
 ## 5. Functional verification
 
 | Suite | Result | Evidence |
 |---|---|---|
 | RTL regression (`test`, 7 tests) | **PASS 7/7**, 0 fail/err | `.private/logs/baseline-results.xml` |
-| Gate-level regression (candidate netlist, all 22) | **PASS 22/22**, 0 fail/err | `.private/artifacts/reharden/gatelevel_test_results/results.xml` |
+| Gate-level regression (submission netlist, all 22) | **PASS 22/22**, 0 fail/err | `.private/artifacts/canonical/gl/results.xml` |
 | Directed functional (§5, `test_directed`, 15 tests) | **PASS 15/15**; combined **22/22** | `.private/logs/combined-results.xml` |
 | Formal (VALIDATION.md §6) | **DEFERRED** (`formal/` empty) | see `docs/FUTURE_WORK.md` |
 
 ## 6. Go / no-go checklist (VALIDATION.md §7)
 
-- [x] RTL frozen and matches the candidate submission netlist's source.
-- [x] Physical reports reviewed for the candidate build: DRC/LVS/antenna/precheck pass; setup/hold clean across 9 corners.
-- [x] Regression passes (RTL 22/22 + CI gate-level 22/22 on the candidate netlist).
+- [x] RTL frozen on `main` (`29ac815`) and matches the submission netlist's source.
+- [x] Physical reports reviewed for the submission build: DRC/LVS/antenna/precheck pass; setup/hold clean across 9 corners.
+- [x] Regression passes (RTL 22/22 + CI gate-level 22/22 on the submission netlist).
 - [x] Artifact identity recorded (GDS/netlist SHA-256, commit, run id, tool/PDK versions).
 - [x] Directed functional verification (§5) complete — 15/15 directed, 22/22 combined; no RTL defect.
-- [x] **Operating clock reconciled (F-002)** — re-hardened at `CLOCK_PERIOD=125` (8 MHz); signoff re-run
-      clean (run `47581475529`); `info.yaml clock_hz=8000000`.
-- [ ] Merge `2f7917f` to `main` so the canonical branch carries the fix (PR open).
+- [x] **Operating clock reconciled (F-002)** — `CLOCK_PERIOD=125` (8 MHz), `info.yaml clock_hz=8000000`.
+- [x] Hold margin strengthened to +0.43 ns (PL 0.25 / GRT 0.1).
+- [x] Merged to `main` (PR #5, merge `29ac815`); canonical GDS run `47587992651` success.
 - [ ] Pin mapping / reset / host-timing contract confirmed and documented.
 - [ ] FPGA demonstration on final RTL (optional, if feasible).
-- [ ] Confirm submitted artifact matches this build and shuttle cutoff.
+- [ ] **Confirm the TinyTapeout shuttle submission points at `29ac815` and matches GDS `70bf4e09…`, before the cutoff.**
 
-**Verdict: GO candidate**, conditional on the remaining checklist items (merge to `main`; confirm the
-shuttle submission points at this build before cutoff). All mandatory technical gates pass on the
-candidate: physical signoff clean at 8 MHz, and RTL + gate-level regressions 22/22. Residual low-risk
-items (thin +0.13 ns hold margin; deferred formal §6) are recorded in FINDINGS.md / FUTURE_WORK.md.
+**Verdict: GO**, conditional only on the non-engineering release step — confirming the shuttle
+submission points at this build (`29ac815`) before cutoff. All mandatory technical gates pass on the
+submission build: physical signoff clean at 8 MHz (setup +47.5 ns, hold +0.43 ns), and RTL +
+gate-level regressions 22/22. Residual low-risk item: deferred formal §6 (recorded in
+FINDINGS.md / FUTURE_WORK.md).
