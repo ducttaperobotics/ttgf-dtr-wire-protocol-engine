@@ -120,6 +120,21 @@ sby -f piolite.sby cover
 
 A bounded PASS is not an unbounded proof. Record depth, assumptions, solver and result. Defer comprehensive formal verification if it jeopardizes physical signoff.
 
+**Result (done post-freeze on branch `add/formal`; the submission build `29ac815` is unaffected).**
+Harness `formal/piolite.sby`; properties in a fenced `` `ifdef FORMAL `` block in `src/piolite.v`
+(compiled out of the LibreLane flow — netlist byte-identical). Solver z3; engine `smtbmc`.
+
+- Seven control-path properties, all **PASS**: FIFO occupancy ≤ 4, no empty-FIFO consumption,
+  OSR count ≤ 8, no duplicate accept per WR, no enqueue outside TX mode, and two open-drain
+  output-safety assertions. Reset is modelled with `initial assume(!rst_n)` + a first-cycle guard.
+- `prove` returns **unbounded** PASS (basecase depth 20 + temporal induction successful) — a full
+  proof, not merely bounded. `bmc` PASS to depth 20. `cover` PASS: a byte accepted (step 2), a byte
+  consumed (step 3), FIFO full (step 9) — so no assertion is vacuous.
+- The properties are structural (functions of current state), so they need **no host-timing
+  assumptions**; they hold for every input sequence. A host-timing contract remains the next layer
+  for protocol-level liveness. See `docs/FORMAL_PRIMER.md`.
+- Randomized model-vs-RTL comparison and `eqy` equivalence (the rest of §6) are not yet done.
+
 ## 7. Final release (P0)
 
 - [ ] Freeze production RTL; review all changes against baseline.
