@@ -2,7 +2,7 @@
 
 SymbiYosys properties for the piolite core (VALIDATION.md section 6). This confirms a handful of
 control-path invariants on the taped-out RTL; it is run on a branch and does not touch the frozen
-tapeout submission. For the concepts, read `docs/FORMAL_PRIMER.md`.
+tapeout submission. For the concepts, read `formal/FORMAL_PRIMER.md`.
 
 ## Run it yourself
 

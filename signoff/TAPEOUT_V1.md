@@ -63,7 +63,7 @@ margins add delay buffers.
 | Directed functional (§5, `test_directed`, 15 tests) | **PASS 15/15**; combined **22/22** | `.private/logs/combined-results.xml` |
 | FPGA harness sim (`fpga/sim`, bridge+chip, 14 tests) | **PASS 14/14** (incl. OLED/batched-cmd, WS2812 line-code, aux-gate cmd) | `.private/logs/fpga-sim.log` |
 | FPGA bitstream build (ICE40UP5K, final RTL) | **PASS** — 278/5280 LC (5%), Fmax ~33 MHz (PASS @12 MHz) | CI run `47591653951` |
-| Formal (VALIDATION.md §6) | **PASS** — 7 control-path properties, bmc(20) + unbounded k-induction + 3 covers (post-freeze, branch `add/formal`; submission unaffected) | `formal/`, `docs/FORMAL_PRIMER.md` |
+| Formal (VALIDATION.md §6) | **PASS** — 7 control-path properties, bmc(20) + unbounded k-induction + 3 covers (post-freeze, branch `add/formal`; submission unaffected) | `formal/`, `formal/FORMAL_PRIMER.md` |
 
 ## 6. Go / no-go checklist (VALIDATION.md §7)
 

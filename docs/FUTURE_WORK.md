@@ -21,7 +21,7 @@ the findings that motivated them.
   §6 list — TX FIFO occupancy <= 4, no empty-consumption, OSR count <= 8, no duplicate TX acceptance
   per WR, no enqueue for non-TX, open-drain never drives high, reset to a known state. `prove` returns
   an **unbounded** pass (basecase 20 + temporal induction); `bmc` pass to 20; `cover` pass (non-vacuous).
-  The properties are structural, so they need no host-timing assumptions. See `docs/FORMAL_PRIMER.md`
+  The properties are structural, so they need no host-timing assumptions. See `formal/FORMAL_PRIMER.md`
   and the §6 Result note in `signoff/VALIDATION.md`.
 - **Randomized model-vs-RTL (differential testing).** *Next step for §6 — pieces are in place.*
   `tools/piolite_model.py` (`class PioliteModel`, `step(ui_in, uio_in, rst_n=1)`) is a cycle-accurate

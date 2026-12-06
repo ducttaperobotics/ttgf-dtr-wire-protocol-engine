@@ -254,7 +254,7 @@ module piolite #(
   assign pin_oe   = cfg[2] ? ~pins : cfg[1:0];
 
 `ifdef FORMAL
-  // Formal properties (VALIDATION.md section 6, docs/FORMAL_PRIMER.md). Compiled only when
+  // Formal properties (VALIDATION.md section 6, formal/FORMAL_PRIMER.md). Compiled only when
   // FORMAL is defined, which the LibreLane/tapeout flow never does, so the synthesized netlist
   // is byte-identical and the taped-out submission is unaffected. Checked by formal/piolite.sby.
   // These are structural invariants (functions of the current state), so they need no
@@ -263,7 +263,7 @@ module piolite #(
   // Model the power-on reset the TT wrapper applies. The reset is synchronous, so hold rst_n low
   // at t=0 and do not judge the chip until the first clock has loaded the reset state. Without
   // this the solver may start in an unreachable state (e.g. wp=5) and the invariants are
-  // vacuously violated -- see docs/FORMAL_PRIMER.md on induction and unreachable states.
+  // vacuously violated -- see formal/FORMAL_PRIMER.md on induction and unreachable states.
   reg f_past_valid = 1'b0;
   initial assume (!rst_n);
   always @(posedge clk) f_past_valid <= 1'b1;
